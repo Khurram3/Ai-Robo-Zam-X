@@ -28,10 +28,10 @@ Upload/setup details: `Installation.md`. Phase 1 output: `Testing.md`.
 - [x] **Phase 5** – L298N + motors, wheels off ground ← DONE (both wheels respond forward/reverse)
 - [x] **Phase 6** – INMP441 microphone (I2S0) ← DONE (RMS responds to sound; 24-bit scaling noisy but usable)
 - [x] **Phase 7** – MAX98357A amplifier (I2S1) ← DONE (works on I2S0; I2S1 silent. Integration: amp I2S0, mic I2S1)
-- [ ] **Phase 8** – ESP32-CAM UART link *(partial: camera firmware runs + PSRAM OK; our Cam_Test not flashed yet. Resume later)*
+- [x] **Phase 8** – ESP32-CAM UART link ← DONE (CAM JSON received on main: `[CAM] {"type":"face",...}`)
 - [x] **Phase 9** – Wi-Fi + mocked ChatGPT reply (offline) ← DONE (mic I2S1 + amp I2S0 + mock reply + beeps)
-- [ ] **Phase 10** – Real ChatGPT API via `secrets.h` ← ACTIVE
-- [ ] **Phase 11** – Full integration + field test
+- [x] **Phase 10** – Real ChatGPT API via `secrets.h` ← DONE (9Router LAN HTTP 200, `[REPLY] Hello.`)
+- [ ] **Phase 11** – Full integration + field test ← NEXT
 
 ---
 
