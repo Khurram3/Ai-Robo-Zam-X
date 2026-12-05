@@ -1,0 +1,133 @@
+# Phase-wise wiring diagram
+
+Source of truth: `Documentation/GPIO_Assignments.md` + `Documentation/Wiring.md`.
+GPIO numbers, not header positions. Power off before every wire change.
+
+## Signal wiring — module → ESP32 pin
+
+```mermaid
+flowchart LR
+    ESP32["ESP32 DevKit V1<br/>main controller"]
+
+    subgraph P3["Phase 3"]
+        OLED["SSD1306 OLED<br/>I2C addr 0x3C"]
+    end
+    subgraph P4["Phase 4"]
+        USS["HC-SR04"]
+    end
+    subgraph P5["Phase 5"]
+        L298N["L298N + 2 DC motors"]
+    end
+    subgraph P6["Phase 6"]
+        MIC["INMP441"]
+    end
+    subgraph P7["Phase 7"]
+        AMP["MAX98357A + speaker"]
+    end
+    subgraph P8["Phase 8"]
+        CAM["ESP32-CAM"]
+    end
+
+    OLED -- "SDA → GPIO21 (I2C0)" --> ESP32
+    OLED -- "SCL → GPIO22 (I2C0)" --> ESP32
+
+    USS -- "TRIG → GPIO13 (direct)" --> ESP32
+    USS -- "ECHO → 2.2k/3.3k divider → GPIO35" --> ESP32
+
+    L298N -- "IN1 → GPIO16" --> ESP32
+    L298N -- "IN2 → GPIO17" --> ESP32
+    L298N -- "ENA → GPIO18 (PWM)" --> ESP32
+    L298N -- "IN3 → GPIO19" --> ESP32
+    L298N -- "IN4 → GPIO23" --> ESP32
+    L298N -- "ENB → GPIO5 (PWM)" --> ESP32
+
+    MIC -- "SCK → GPIO26" --> ESP32
+    MIC -- "WS → GPIO25" --> ESP32
+    MIC -- "SD → GPIO34 (input-only)" --> ESP32
+
+    AMP -- "BCLK → GPIO27" --> ESP32
+    AMP -- "LRC → GPIO32" --> ESP32
+    AMP -- "DIN → GPIO33" --> ESP32
+
+    ESP32 -- "GPIO4 (TX1) → CAM GPIO13 (U1RXD)" --> CAM
+    CAM -- "GPIO14 (U1TXD) → ESP32 GPIO14 (RX1)" --> ESP32
+```
+
+## Power tree
+
+```mermaid
+flowchart TD
+    PACK["Li-ion pack"] --> BMS["BMS + fuse + master switch"] --> VBAT["VBAT"]
+    VBAT --> VS["L298N Vs<br/>motor supply"]
+    VBAT --> BUCK["Buck 7.4/3.7 V → 5 V / 3 A"]
+    BUCK --> RAIL["5V_RAIL"]
+    RAIL --> VIN["ESP32 VIN"]
+    RAIL --> CAM5["ESP32-CAM 5 V"]
+    RAIL --> USS5["HC-SR04 VCC"]
+    RAIL --> OLED5["OLED VCC<br/>if 5 V module"]
+    RAIL --> LDO["3.3 V regulator"]
+    LDO --> MIC3["INMP441 VDD"]
+    LDO --> AMP3["MAX98357A VDD"]
+    GND["GND — star point at buck OUT−"]
+    VS --- GND
+    VIN --- GND
+    CAM5 --- GND
+    USS5 --- GND
+    OLED5 --- GND
+    MIC3 --- GND
+    AMP3 --- GND
+```
+
+## Phase → pin table
+
+| Phase | Module | Module pin | ESP32 / rail | Direction | Note |
+|---|---|---|---|---|---|
+| 0 | tools only | – | USB / COM3 | – | no wiring |
+| 1 | USB serial | USB | USB | I/O | 115200 baud, nothing else attached |
+| 2 | power tree | rails | VIN | IN | 5V_RAIL, common GND, multimeter check |
+| 3 | SSD1306 | VCC | 5V_RAIL or 3V3 | IN | module dependent |
+| 3 | SSD1306 | GND | GND | – | common |
+| 3 | SSD1306 | SDA | GPIO21 | I/O | hardware I2C0 |
+| 3 | SSD1306 | SCL | GPIO22 | OUT | hardware I2C0 |
+| 4 | HC-SR04 | VCC | 5V_RAIL | IN | 5 V |
+| 4 | HC-SR04 | TRIG | GPIO13 | OUT | direct 3.3 V |
+| 4 | HC-SR04 | ECHO | GPIO35 | IN | divider mandatory: 5 V → 3.0 V |
+| 4 | HC-SR04 | GND | GND | – | common |
+| 5 | L298N | IN1 | GPIO16 | OUT | left direction |
+| 5 | L298N | IN2 | GPIO17 | OUT | left direction |
+| 5 | L298N | ENA | GPIO18 | PWM | left speed |
+| 5 | L298N | IN3 | GPIO19 | OUT | right direction |
+| 5 | L298N | IN4 | GPIO23 | OUT | right direction |
+| 5 | L298N | ENB | GPIO5 | PWM | right speed |
+| 5 | L298N | Vs | VBAT | IN | 5V jumper removed |
+| 5 | L298N | OUT1/OUT2 | left motor | OUT | swap wires if direction reversed |
+| 5 | L298N | OUT3/OUT4 | right motor | OUT | wheels off ground until pass |
+| 6 | INMP441 | VDD | 3V3 | IN | 3.3 V only |
+| 6 | INMP441 | SCK | GPIO26 | OUT | I2S clock |
+| 6 | INMP441 | WS | GPIO25 | OUT | I2S word select |
+| 6 | INMP441 | SD | GPIO34 | IN | input-only pin |
+| 6 | INMP441 | L/R | GND | – | left channel |
+| 7 | MAX98357A | VDD | 3V3 | IN | see note below |
+| 7 | MAX98357A | BCLK | GPIO27 | OUT | – |
+| 7 | MAX98357A | LRC | GPIO32 | OUT | – |
+| 7 | MAX98357A | DIN | GPIO33 | OUT | – |
+| 7 | MAX98357A | SD | VIN (3V3) | IN | tie HIGH per `Amp_Test.ino` |
+| 7 | speaker | +/- | OUT+/OUT- | OUT | 4 Ω, 3 W |
+| 8 | ESP32-CAM | 5 V | 5V_RAIL | IN | ~500 mA peak |
+| 8 | ESP32-CAM | GPIO13 (U1RXD) | GPIO4 (TX1) | IN | JSON commands, 115200 8N1 |
+| 8 | ESP32-CAM | GPIO14 (U1TXD) | GPIO14 (RX1) | OUT | JSON events |
+| 8 | ESP32-CAM | GND | GND | – | common, wires < 30 cm |
+| 9 | Wi-Fi + mock | – | – | – | software only |
+| 10 | ChatGPT API | – | – | – | software only |
+| 11 | integration | – | – | – | no new wires, verify conflicts |
+
+## Conflicts to resolve before Phase 11
+
+1. **I2S port, not pins.** `GPIO_Assignments.md` assigns mic to I2S0 (26/25/34) and amp to
+   I2S1 (27/32/33). Working sketches use `I2S_NUM_0` for both (`Mic_Test.ino`,
+   `Amp_Test.ino`); `TODO.md` Phase 7 proposes amp I2S0 + mic I2S1. Physical wiring above
+   unchanged — only `setPort()` in firmware changes.
+2. **Amp supply.** `Wiring.md` says MAX98357A VDD = 3.3 V; `TODO.md` Phase 7 says VIN → 5 V.
+   At 5 V the I2S inputs need ~3.5 V logic high, so use 3.3 V unless a level shifter is added.
+3. **Forbidden pins:** never 0, 12, 15 (boot), 6–11 (flash). GPIO34/35 are input-only —
+   never drive them as outputs.
