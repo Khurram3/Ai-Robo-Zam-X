@@ -23,15 +23,19 @@ Upload/setup details: `Installation.md`. Phase 1 output: `Testing.md`.
 - [x] **Phase 0** – Identify board + install tools *(done on this PC)*
 - [x] **Phase 1** – USB upload + serial echo *(banner + BEAT + echo confirmed)*
 - [x] **Phase 2** – Power tree + common ground, multimeter check
-- [ ] **Phase 3** – OLED SSD1306 (I2C) *(partial: pixels flash white/black, I2C init OK at 0x3C, text invisible — revisit)*
-- [ ] **Phase 4** – HC-SR04 ultrasonic (divider on ECHO) *(partial: one valid 643 µs pulse, noisy; revisit)*
+- [x] **Phase 3** – OLED SSD1306 (I2C) ← DONE (white bg / black text visible, `ROBOT BRAIN` screen confirmed)
+- [x] **Phase 4** – HC-SR04 ultrasonic (divider on ECHO) ← DONE (distances usable; 5-sample median in integration)
 - [x] **Phase 5** – L298N + motors, wheels off ground ← DONE (both wheels respond forward/reverse)
 - [x] **Phase 6** – INMP441 microphone (I2S0) ← DONE (RMS responds to sound; 24-bit scaling noisy but usable)
 - [x] **Phase 7** – MAX98357A amplifier (I2S1) ← DONE (works on I2S0; I2S1 silent. Integration: amp I2S0, mic I2S1)
 - [x] **Phase 8** – ESP32-CAM UART link ← DONE (CAM JSON received on main: `[CAM] {"type":"face",...}`)
 - [x] **Phase 9** – Wi-Fi + mocked ChatGPT reply (offline) ← DONE (mic I2S1 + amp I2S0 + mock reply + beeps)
 - [x] **Phase 10** – Real ChatGPT API via `secrets.h` ← DONE (9Router LAN HTTP 200, `[REPLY] Hello.`)
-- [ ] **Phase 11** – Full integration + field test ← NEXT
+- [ ] **Phase 11** – Full integration + field test ← ACTIVE
+  - [x] 11a Brain test: OLED + HC-SR04 + servo + Wi-Fi/9Router ← DONE
+  - [x] 11b Voice loop: mic I2S1 → AI → amp I2S0 ← DONE (chirp + OLED reply confirmed)
+  - [ ] 11c Drive: L298N motors, wheels off ground ← NEXT
+  - [ ] 11d Final: wheels on ground, supervised run
 
 ---
 

@@ -44,9 +44,9 @@ float readOnceCm() {
 }
 
 float readMedianCm() {
-  float v[3];
+  float v[5];
   int n = 0;
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 5; i++) {
     float cm = readOnceCm();
     if (cm > 2.0f && cm < 400.0f) v[n++] = cm;
     delay(40);
@@ -111,7 +111,7 @@ String askAI(const String &prompt) {
   safe.replace("\"", "'");
   String payload = String("{\"model\":\"") + AI_MODEL +
                    "\",\"messages\":[{\"role\":\"user\",\"content\":\"" + safe +
-                   "\"}],\"max_tokens\":200}";
+                   "\"}],\"max_tokens\":600}";
 
   int code = http.POST(payload);
   String body = http.getString();
