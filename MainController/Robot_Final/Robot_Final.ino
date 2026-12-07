@@ -406,6 +406,38 @@ void updateOled() {
 }
 
 // ---------- AI (9Router) ----------
+// Split AI_BASE_URL into host/port so we can probe the port before POSTing.
+void aiHostPort(String &host, uint16_t &port) {
+  String u = String(AI_BASE_URL);
+  u.replace("http://", "");
+  u.replace("https://", "");
+  int slash = u.indexOf('/');
+  if (slash >= 0) u = u.substring(0, slash);
+  port = 80;
+  int colon = u.lastIndexOf(':');
+  if (colon > 0) {
+    port = (uint16_t)u.substring(colon + 1).toInt();
+    u = u.substring(0, colon);
+  }
+  host = u;
+}
+
+void probeAI() {
+  String host;
+  uint16_t port;
+  aiHostPort(host, port);
+  WiFiClient c;
+  bool ok = c.connect(host.c_str(), port, 4000);
+  Serial.print(F("[NET] "));
+  Serial.print(host);
+  Serial.print(':');
+  Serial.print(port);
+  Serial.print(F(" TCP="));
+  Serial.println(ok ? F("OPEN") : F("REFUSED (9Router not bound to LAN / firewall)"));
+  Serial.flush();
+  c.stop();
+}
+
 String extractContent(const String &body) {
   int k = body.indexOf("\"content\"");
   if (k < 0) return "";
@@ -471,7 +503,9 @@ String askAI(const String &prompt) {
       Serial.print(F("[NET] AI try "));
       Serial.print(attempt);
       Serial.print(F(" code="));
-      Serial.println(code);
+      Serial.print(code);
+      Serial.print(F(" body="));
+      Serial.println(body.substring(0, 120));
       Serial.flush();
     }
     delay(300);
@@ -1043,6 +1077,7 @@ void setup() {
   if (WiFi.status() == WL_CONNECTED) {
     Serial.print(F("WiFi OK -> Open Web Voice UI: http://"));
     Serial.println(WiFi.localIP());
+    probeAI();
     setupWebServer();
   } else {
     Serial.println(F("WiFi FAILED (offline auto-drive & serial still work)"));
