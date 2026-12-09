@@ -41,6 +41,7 @@
 #include <Adafruit_SSD1306.h>
 #include <ESP_I2S.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <WebServer.h>
 #include <HTTPClient.h>
 #include "secrets.h"
@@ -462,13 +463,15 @@ String extractContent(const String &body) {
   return out;
 }
 
-String askAI(const String &prompt) {
-  String url = String(AI_BASE_URL) + "/chat/completions";
+// One OpenAI-compatible POST. tls=true for Google (https).
+// Returns reply text, or "" on failure.
+String postChat(const char *label, const String &url, const String &key,
+                const String &model, const String &prompt, bool tls) {
   String safe = prompt;
   safe.replace("\"", "'");
   safe.replace("\n", " ");
 
-  String payload = String("{\"model\":\"") + AI_MODEL +
+  String payload = String("{\"model\":\"") + model +
                    "\",\"messages\":[{\"role\":\"user\",\"content\":\"" + safe +
                    "\"}],\"max_tokens\":200}";
 
@@ -482,25 +485,39 @@ String askAI(const String &prompt) {
     }
 
     HTTPClient http;
-    WiFiClient client;
-    if (!http.begin(client, url)) return "";
+    WiFiClient plain;
+    WiFiClientSecure secure;
+    WiFiClient *client = &plain;
+    if (tls) {
+      secure.setInsecure();  // no cert pinning: robot only, no secrets in prompt
+      client = &secure;
+    }
+    if (!http.begin(*client, url)) return "";
 
     http.setReuse(false);
     http.addHeader("Content-Type", "application/json");
-    http.addHeader("Authorization", String("Bearer ") + AI_API_KEY);
-    http.setTimeout(12000);
-    http.setConnectTimeout(5000);
+    http.addHeader("Authorization", String("Bearer ") + key);
+    http.setTimeout(tls ? 20000 : 12000);
+    http.setConnectTimeout(tls ? 10000 : 5000);
 
     int code = http.POST(payload);
     String body = http.getString();
     http.end();
-    client.stop();
+    plain.stop();
+    if (tls) secure.stop();
 
     if (code == 200) {
       String reply = extractContent(body);
-      if (reply.length() > 0) return reply;
+      if (reply.length() > 0) {
+        Serial.print(F("[AI] via "));
+        Serial.println(label);
+        Serial.flush();
+        return reply;
+      }
     } else {
-      Serial.print(F("[NET] AI try "));
+      Serial.print(F("[NET] "));
+      Serial.print(label);
+      Serial.print(F(" try "));
       Serial.print(attempt);
       Serial.print(F(" code="));
       Serial.print(code);
@@ -511,6 +528,24 @@ String askAI(const String &prompt) {
     delay(300);
   }
   return "";
+}
+
+String askAI(const String &prompt) {
+  // 1. Primary: local 9Router gateway
+  String reply = postChat("9Router", String(AI_BASE_URL) + "/chat/completions",
+                          AI_API_KEY, AI_MODEL, prompt, false);
+  if (reply.length() > 0) return reply;
+
+#ifdef GOOGLE_API_KEY
+  // 2. Fallback: Google Gemini direct (OpenAI-compatible endpoint)
+  if (strlen(GOOGLE_API_KEY) > 0) {
+    Serial.println(F("[AI] 9Router failed -> Google fallback"));
+    Serial.flush();
+    reply = postChat("Google", String(GOOGLE_BASE_URL) + "/chat/completions",
+                     GOOGLE_API_KEY, GOOGLE_MODEL, prompt, true);
+  }
+#endif
+  return reply;
 }
 
 // ---------- voice & ask-me flow ----------
@@ -630,6 +665,31 @@ void executeVoiceCommand(const String &rawText) {
     updateOled();
     servoScan();
     confirmTone();
+    updateOled();
+    return;
+  }
+
+  if (low == "m" || low.indexOf("mic") >= 0) {
+    stopMotors();
+    Serial.println(F("[MIC] sampling 2s (clap now)..."));
+    Serial.flush();
+    double peak = 0, sum = 0;
+    int n = 0;
+    uint32_t t0 = millis();
+    while (millis() - t0 < 2000) {
+      double r = readRms();
+      if (r > peak) peak = r;
+      sum += r;
+      n++;
+    }
+    Serial.print(F("[MIC] avg="));
+    Serial.print((long)(sum / (n ? n : 1)));
+    Serial.print(F(" peak="));
+    Serial.print((long)peak);
+    Serial.print(F(" trigger="));
+    Serial.println((long)RMS_TRIGGER);
+    Serial.flush();
+    setRobotMessage(String("Mic peak ") + String((long)peak), "");
     updateOled();
     return;
   }
