@@ -23,19 +23,23 @@ Upload/setup details: `Installation.md`. Phase 1 output: `Testing.md`.
 - [x] **Phase 0** – Identify board + install tools *(done on this PC)*
 - [x] **Phase 1** – USB upload + serial echo *(banner + BEAT + echo confirmed)*
 - [x] **Phase 2** – Power tree + common ground, multimeter check
-- [x] **Phase 3** – OLED SSD1306 (I2C) ← DONE (white bg / black text visible, `ROBOT BRAIN` screen confirmed)
+- [x] **Phase 3** – OLED Display (I2C) ← DONE (originally SSD1306; **upgraded to SH1106** in `Robot_Final.ino` via `Adafruit_SH110X` — re-flash & confirm text)
 - [x] **Phase 4** – HC-SR04 ultrasonic (divider on ECHO) ← DONE (distances usable; 5-sample median in integration)
 - [x] **Phase 5** – L298N + motors, wheels off ground ← DONE (both wheels respond forward/reverse)
-- [x] **Phase 6** – INMP441 microphone (I2S0) ← DONE (RMS responds to sound; 24-bit scaling noisy but usable)
-- [x] **Phase 7** – MAX98357A amplifier (I2S1) ← DONE (works on I2S0; I2S1 silent. Integration: amp I2S0, mic I2S1)
-- [x] **Phase 8** – ESP32-CAM UART link ← DONE (CAM JSON received on main: `[CAM] {"type":"face",...}`)
+- [x] **Phase 6** – INMP441 microphone (I2S0) ← DONE (RMS responds to sound; integration uses **I2S1**)
+- [x] **Phase 7** – MAX98357A amplifier (I2S1) ← DONE (works on I2S0; I2S1 silent. Integration: amp **I2S0**, mic **I2S1**)
+- [x] **Phase 8** – ESP32-CAM UART link ← DONE (CAM JSON received on main: `[CAM] {"type":"face",...}`; real face detection still future work)
 - [x] **Phase 9** – Wi-Fi + mocked ChatGPT reply (offline) ← DONE (mic I2S1 + amp I2S0 + mock reply + beeps)
-- [x] **Phase 10** – Real ChatGPT API via `secrets.h` ← DONE (9Router LAN HTTP 200, `[REPLY] Hello.`)
-- [ ] **Phase 11** – Full integration + field test ← ACTIVE
-  - [x] 11a Brain test: OLED + HC-SR04 + servo + Wi-Fi/9Router ← DONE
-  - [x] 11b Voice loop: mic I2S1 → AI → amp I2S0 ← DONE (chirp + OLED reply confirmed)
-  - [ ] 11c Drive: L298N motors, wheels off ground ← NEXT
-  - [ ] 11d Final: wheels on ground, supervised run
+- [x] **Phase 10** – Real AI API via `secrets.h` ← DONE (9Router LAN primary + Google Gemini HTTPS fallback)
+- [x] **Phase 11** – Modular integration tests ← DONE (11a brain + 11b voice + 11c off-ground drive sketch ready)
+  - [x] 11a Brain test (`Robot_Brain_Test.ino`): OLED + HC-SR04 + servo + Wi-Fi/9Router ← DONE
+  - [x] 11b Voice loop (`Robot_Voice_Test.ino`): mic I2S1 → AI → amp I2S0 ← DONE
+  - [x] 11c Drive (`Motor_Drive_Test.ino`): L298N motors, wheels off ground ← READY / SUPERSEDED BY `Robot_Final`
+- [ ] **Phase 12** – Final integrated firmware (`MainController/Robot_Final/Robot_Final.ino`) ← DEPLOYED / FIELD VERIFICATION ACTIVE
+  - [x] Integrated sketch deployed to ESP32 (Auto path-finding + Web Voice UI + 9Router/Gemini AI + CAM UART)
+  - [ ] Re-flash `Robot_Final.ino` with **SH1106** (`Adafruit_SH110X`) driver and confirm OLED display
+  - [ ] Confirm battery voltage on L298N `Vs` (2S / ≥7 V for usable floor torque)
+  - [ ] Wheels-on-ground supervised 5-minute run + tune `SPEED_*`, `TURN_MS`, `STOP_CM`
 
 ---
 
@@ -46,7 +50,7 @@ Upload/setup details: `Installation.md`. Phase 1 output: `Testing.md`.
 - [x] Board = classic **ESP32 DevKit V1** (not Nano ESP32, not S3)
 - [x] USB cable is data-capable; port **COM3**, CP210x driver OK
 - [x] Arduino IDE 2.x installed
-- [x] Board package **esp32 by Espressif Systems 2.0.17** installed
+- [x] Board package **esp32 by Espressif Systems 4.0.0** installed (`ledcAttach` + `ESP_I2S.h` used in `Robot_Final.ino`)
 - [x] Tools → Board → **ESP32 Dev Module**, Upload Speed 115200, Port COM3
 - [ ] Write down your GPIO map on paper from `GPIO_Assignments.md`
 
@@ -293,13 +297,15 @@ Only after this passes put wheels on ground.
 
 ---
 
-## Phase 11 – Integration + field test
+## Phase 11 / 12 – Integration (`Robot_Final.ino`) + field test
 
-- [ ] Combine all modules in one sketch without pin conflicts
-- [ ] Wheels on ground, supervised run
-- [ ] E-stop / power switch reachable
+- [x] Combine all modules in one sketch without pin conflicts (`MainController/Robot_Final/Robot_Final.ino`)
+- [x] Record final pin map in `GPIO_Assignments.md` (updated for SH1106 OLED, `GPIO2` servo, Mic I2S1 / Amp I2S0)
+- [ ] Re-flash `Robot_Final.ino` after SH1106 driver switch (`Adafruit_SH110X`) and verify crisp OLED readout
+- [ ] Confirm motor supply (`Vs` ≥ 7 V / 2S pack) before floor test
+- [ ] Wheels on ground, supervised run (verify auto path-finding, turn duration, and Web Voice UI)
+- [ ] E-stop / master power switch reachable (turns/scans/AI calls are synchronous)
 - [ ] Log serial output during 5-minute run
-- [ ] Record final pin map in `GPIO_Assignments.md`
 
 ---
 

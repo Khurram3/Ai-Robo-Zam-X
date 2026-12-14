@@ -15,7 +15,8 @@ disconnected during Phase 1 and 2 electronics testing.
                       +----> Main ESP32 DevKit VIN (onboard 3V3 LDO -> 3.3 V logic)
                       +----> ESP32-CAM 5 V input (onboard LDO -> 3.3 V)
                       +----> HC-SR04 VCC (5 V)
-                      +----> SSD1306 VCC if module requires 5 V (else 3.3 V)
+                      +----> Servo VCC (5 V, with 470 uF cap across VCC/GND)
+                      +----> SH1106 OLED VCC (3.3 V or 5 V per module; check VCC/GND order)
                       |
                       +----> LDO/regulator 5 V -> 3.3 V (if needed for amp)
 ```
@@ -39,14 +40,16 @@ for L298N, or a 2S/3S pack. Confirm your pack wiring before ordering parts.
 | HC-SR04 | TRIG | GPIO13 directly | 3.3 V out |
 | HC-SR04 | ECHO | 2.2k/3.3k divider → GPIO35 | 5 V → 3.0 V |
 | HC-SR04 | GND | common | – |
-| SSD1306 | VCC | 3.3 V (module dependent) | – |
-| SSD1306 | SDA/SCL | GPIO21/GPIO22 | I2C0 |
-| SSD1306 | GND | common | – |
+| Servo scanner | Signal | GPIO2 | 50 Hz 3.3 V PWM |
+| Servo scanner | VCC / GND | 5 V rail / common GND | 5 V (470 µF decoupling cap) |
+| SH1106 OLED | VCC | 3.3 V (or 5 V per module; verify VCC/GND silkscreen order) | – |
+| SH1106 OLED | SDA/SCL | GPIO21/GPIO22 | I2C0 (`0x3C`) |
+| SH1106 OLED | GND | common | – |
 | INMP441 | VDD | 3.3 V only | 3.3 V |
-| INMP441 | SCK/WS/SD | GPIO26/GPIO25/GPIO34 | I2S0 |
+| INMP441 | SCK/WS/SD | GPIO26/GPIO25/GPIO34 | I2S1 (integration port) |
 | INMP441 | GND/L/R | GND / GND / GND or VDD per channel select | – |
 | MAX98357A | VDD | 3.3 V (logic-level match) | 3.3 V |
-| MAX98357A | BCLK/LRC/DIN | GPIO27/GPIO32/GPIO33 | I2S1 |
+| MAX98357A | BCLK/LRC/DIN | GPIO27/GPIO32/GPIO33 | I2S0 (integration port) |
 | MAX98357A | GAIN | 100k to GND or leave per module | – |
 | Speaker | +/- | MAX98357A OUT +/- | 4 Ω, 3 W |
 | ESP32-CAM | 5 V | buck 5 V (separate wire, ~500 mA peak) | – |

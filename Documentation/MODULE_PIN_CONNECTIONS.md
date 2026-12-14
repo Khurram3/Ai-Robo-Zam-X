@@ -15,15 +15,15 @@ Status legend: **PASS** = tested, **PARTIAL** = partly tested, **UNVERIFIED** = 
 | Main ESP32 | USB → PC COM3 | `SerialDiagnostic.ino` | `Installation.md`, `PHASE_WIRING_DIAGRAM.md` | Upload, boot banner, heartbeat, serial echo | PASS |
 | Power tree | Battery → BMS → fuse → switch → buck → 5 V rail | none | `PHASE_WIRING_DIAGRAM.md` → **Power tree**; `Wiring.md` | 5 V logic rail + motor `VBAT`; star ground | PASS |
 | L298N + motors | `IN1 16`, `IN2 17`, `ENA 18`, `IN3 19`, `IN4 23`, `ENB 5` | `Motor_Test.ino` | `PHASE_WIRING_DIAGRAM.md` → Phase 5 rows | Left/right direction + PWM speed | PASS off-ground |
-| SSD1306 OLED | `SDA 21`, `SCL 22`, `VCC 3.3/5 V`, `GND` | `OLED_Test.ino`, `OLED_White_Test.ino` | `PHASE_WIRING_DIAGRAM.md` → Phase 3 rows | 128x64 I2C display at `0x3C` | PARTIAL: text invisible |
-| HC-SR04 | `TRIG 13`, `ECHO → divider → 35`, `VCC 5 V`, `GND` | `Ultrasonic_Raw.ino`, `Ultrasonic_Test.ino` | `PHASE_WIRING_DIAGRAM.md` → Phase 4 rows | Distance in cm; ECHO must be divided 5 V → ~3.0 V | PARTIAL: noisy |
-| Servo scanner | Signal `GPIO2`, `VCC 5 V`, `GND` | `Servo_Scan_Test.ino` | Not in phase diagram yet | 0–180° radar sweep combined with HC-SR04 | UNVERIFIED |
-| INMP441 mic | `SCK 26`, `WS 25`, `SD 34`, `VDD 3.3 V`, `L/R GND` | `Mic_Test.ino` (I2S0), `Mic_I2S1_Test.ino` (I2S1) | `PHASE_WIRING_DIAGRAM.md` → Phase 6 rows | I2S microphone; RMS loudness | PASS |
-| MAX98357A amp | `BCLK 27`, `LRC 32`, `DIN 33`, `SD → VIN`, `VDD 3.3 V` | `Amp_Test.ino` | `PHASE_WIRING_DIAGRAM.md` → Phase 7 rows | Tone/sound output to 4 Ω speaker | PASS on I2S0 |
+| SH1106 OLED | `SDA 21`, `SCL 22`, `VCC 3.3/5 V`, `GND` | `Robot_Final.ino` (`Adafruit_SH110X`) | `PHASE_WIRING_DIAGRAM.md` → Phase 3 rows | 128×64 I2C display at `0x3C` (replaces SSD1306; verify VCC/GND order) | UPDATED (re-flash & verify) |
+| HC-SR04 | `TRIG 13`, `ECHO → divider → 35`, `VCC 5 V`, `GND` | `Ultrasonic_Test.ino`, `Robot_Final.ino` | `PHASE_WIRING_DIAGRAM.md` → Phase 4 rows | Distance in cm (median filtered); ECHO divided 5 V → ~3.0 V | PASS |
+| Servo scanner | Signal `GPIO2`, `VCC 5 V`, `GND` | `Servo_Scan_Test.ino`, `Robot_Brain_Test.ino`, `Robot_Final.ino` | `PHASE_WIRING_DIAGRAM.md` → Phase 4b rows | 30°–150° obstacle pan scanner combined with HC-SR04 | PASS (bench) |
+| INMP441 mic | `SCK 26`, `WS 25`, `SD 34`, `VDD 3.3 V`, `L/R GND` | `Mic_I2S1_Test.ino`, `Robot_Final.ino` (I2S1) | `PHASE_WIRING_DIAGRAM.md` → Phase 6 rows | I2S1 microphone; RMS wake trigger | PASS |
+| MAX98357A amp | `BCLK 27`, `LRC 32`, `DIN 33`, `SD → VIN`, `VDD 3.3 V` | `Amp_Test.ino`, `Robot_Final.ino` (I2S0) | `PHASE_WIRING_DIAGRAM.md` → Phase 7 rows | Tone/chime output to 4 Ω speaker on I2S0 | PASS |
 | Speaker | `OUT+`, `OUT−` → speaker | same as amp | Phase 7 rows | 4 Ω, 3 W load | PASS |
-| ESP32-CAM | `5 V`, `GND`, CAM `GPIO13` ← main `GPIO4`, CAM `GPIO14` → main `GPIO14` | `Cam_Test.ino`, `Cam_UART_Test.ino`, `CAM_Link_Test.ino` | `PHASE_WIRING_DIAGRAM.md` → Phase 8 rows | UART1 JSON link at 115200 8N1 | PASS (mock face) |
-| Wi-Fi / 9Router | no wires; ESP32 ↔ LAN ↔ PC | `WiFi_Test.ino`, `ChatGPT_Test.ino` | `TODO.md` Phase 9/10 | Wi-Fi connect + AI HTTP reply | PASS Wi-Fi; AI PENDING |
-| Optional status LED | `GPIO2` + resistor → LED | none | `GPIO_Assignments.md` | Boot/status indicator | Optional, conflicts with servo |
+| ESP32-CAM | `5 V`, `GND`, CAM `GPIO13` ← main `GPIO4`, CAM `GPIO14` → main `GPIO14` | `Cam_Test.ino`, `Cam_UART_Test.ino`, `CAM_Link_Test.ino`, `Robot_Final.ino` | `PHASE_WIRING_DIAGRAM.md` → Phase 8 rows | UART1 JSON link at 115200 8N1 | PASS (mock face) |
+| Wi-Fi / AI / Web UI | no wires; ESP32 ↔ LAN ↔ PC / Gemini | `WiFi_Test.ino`, `ChatGPT_Test.ino`, `Robot_Final.ino` | `TODO.md` Phase 9–12 | Built-in Web Voice UI + 9Router primary + Google Gemini HTTPS fallback | PASS |
+| Optional status LED | `GPIO2` + resistor → LED | none | `GPIO_Assignments.md` | Replaced by servo scanner on `GPIO2` | NOT USED |
 
 ---
 
@@ -78,18 +78,18 @@ Status legend: **PASS** = tested, **PARTIAL** = partly tested, **UNVERIFIED** = 
 **Diagram:** `Diagram/PHASE_WIRING_DIAGRAM.md` → **Phase → pin table**, Phase 5 rows.  
 **Description:** forward/reverse/stop for each wheel at 1 kHz PWM. Wheels off ground for testing.
 
-### 2.4 SSD1306 OLED
+### 2.4 SH1106 OLED (replaced SSD1306)
 
 | OLED pin | ESP32 / rail | Note |
 |---|---|---|
-| `VCC` | `5V_RAIL` or `3.3V` | module dependent |
+| `VCC` | `3.3V` or `5V_RAIL` | verify silkscreen: many SH1106 boards swap `VCC` and `GND` |
 | `GND` | common GND | — |
 | `SDA` | `GPIO21` | hardware I2C0 |
 | `SCL` | `GPIO22` | hardware I2C0 |
 
-**Scripts:** `OLED_Test.ino`, `OLED_White_Test.ino`, `OLED_Debug.ino`, `OLED_Final.ino`, `OLED_Persistent.ino`, `OLED_Display_text.ino.ino`  
+**Scripts:** `Robot_Final.ino` (`Adafruit_SH110X` / `Adafruit_SH1106G`). Legacy SSD1306 tests (`OLED_Test.ino`, `OLED_White_Test.ino`, `OLED_Debug.ino`, `OLED_Final.ino`, `OLED_Persistent.ino`) remain for reference only.  
 **Diagram:** `Diagram/PHASE_WIRING_DIAGRAM.md` → **Signal wiring — module → ESP32 pin**, Phase 3; **Phase → pin table**, Phase 3 rows.  
-**Description:** 128x64 I2C text display at `0x3C`. Pixels work, text currently invisible — partial.
+**Description:** 128×64 I2C SH1106 display at `0x3C` showing mode, Wi-Fi IP, ultrasonic distance, CAM face flag, and latest robot reply.
 
 ### 2.5 HC-SR04 ultrasonic
 
@@ -114,10 +114,10 @@ Status legend: **PASS** = tested, **PARTIAL** = partly tested, **UNVERIFIED** = 
 
 Uses same HC-SR04 wiring as section 2.5: `TRIG 13`, `ECHO → divider → 35`.
 
-**Script:** `Servo_Scan_Test.ino`  
-**Diagram:** not present in `PHASE_WIRING_DIAGRAM.md` yet; sketch header is the only reference.  
-**Description:** sweeps 0–180°, prints `Angle,Distance_cm` for a simple radar.  
-**Conflict:** `GPIO2` is also listed as optional status LED. Use one or the other, not both. `GPIO2` is a boot-strapping pin — do not hold it high/low externally at reset.
+**Script:** `Servo_Scan_Test.ino`, `Robot_Brain_Test.ino`, `Robot_Final.ino`  
+**Diagram:** `Diagram/PHASE_WIRING_DIAGRAM.md` → Phase 4b rows.  
+**Description:** sweeps 30°–150° to pick the clearest open path around obstacles.  
+**Note:** `GPIO2` is a boot-strapping pin (replaces the optional status LED) — if flashing ever hangs, disconnect the servo signal wire or hold BOOT.
 
 ### 2.7 INMP441 microphone
 
@@ -213,6 +213,10 @@ Uses same HC-SR04 wiring as section 2.5: `TRIG 13`, `ECHO → divider → 35`.
 | `Cam_UART_Test.ino` | ESP32-CAM | send mock JSON over UART1 |
 | `CAM_Link_Test.ino` | main ESP32 | receive CAM JSON, send PING |
 | `ChatGPT_Test.ino` | Wi-Fi + 9Router | real AI text reply |
+| `Motor_Drive_Test.ino` | L298N | Phase 11c drive sequence (off-ground) |
+| `Robot_Brain_Test.ino` | OLED + HC-SR04 + servo + AI | Phase 11a sensor + AI brain test |
+| `Robot_Voice_Test.ino` | mic + amp + OLED + AI | Phase 11b voice loop test |
+| `Robot_Final.ino` | all modules (SH1106 OLED) | Phase 12 final integration: auto path-finding, Web Voice UI, 9Router/Gemini AI, CAM UART |
 
 ---
 
@@ -238,4 +242,4 @@ Uses same HC-SR04 wiring as section 2.5: `TRIG 13`, `ECHO → divider → 35`.
 | GPIO map | `Documentation/GPIO_Assignments.md` | final pin ownership table |
 | Power/wiring notes | `Documentation/Wiring.md` | power tree + per-module wiring |
 
-Servo wiring is not yet drawn in the phase diagram — add it when `Servo_Scan_Test` passes.
+All active modules (including SH1106 OLED and GPIO2 servo scanner) are reflected in `Diagram/PHASE_WIRING_DIAGRAM.md`.

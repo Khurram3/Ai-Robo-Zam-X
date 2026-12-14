@@ -1,7 +1,8 @@
 # Features, TODO & Test Plan — AI Robo Zam X
 
-Status snapshot: **2026-12-05**  
-Board: classic **ESP32 DevKit V1** (`esp32:esp32:esp32`, ESP32 Dev Module)  
+Status snapshot: **2026-12-14**  
+Board: classic **ESP32 DevKit V1** (`esp32:esp32:esp32`, ESP32 Dev Module, ESP32 Arduino Core 4.0.0)  
+Final integrated sketch: `MainController/Robot_Final/Robot_Final.ino` (Phase 12 — deployed to ESP32; updated for **SH1106** OLED)  
 Serial Monitor: **115200 baud**  
 Sources of truth: `TODO.md`, `GPIO_Assignments.md`, `Wiring.md`, `Installation.md`, `Diagram/PHASE_WIRING_DIAGRAM.md`
 
@@ -24,19 +25,19 @@ Status legend:
 | F0 | Toolchain, board, upload | `MainController/SerialDiagnostic` | **PASS** | ESP32 core installed; esptool upload on COM3 |
 | F1 | Serial upload + echo | `SerialDiagnostic.ino` | **PASS** | Banner, `[BEAT]`, `[ECHO]` confirmed |
 | F2 | Power tree + common ground | hardware only | **PASS** | Buck 5 V measured; ground continuity confirmed |
-| F3 | OLED SSD1306 I2C | `OLED_Test`, `OLED_White_Test`, `OLED_Debug`, `OLED_Final`, `OLED_Persistent` | **PARTIAL** | I2C init at `0x3C`; pixels flash white/black; text invisible |
-| F4 | HC-SR04 ultrasonic | `Ultrasonic_Raw`, `Ultrasonic_Test` | **PARTIAL** | One valid 643 µs pulse; readings noisy |
-| F5 | L298N + 2 motors | `Motor_Test.ino` | **PASS** | Both wheels forward/reverse, wheels off ground |
-| F6 | INMP441 microphone | `Mic_Test.ino` (I2S0), `Mic_I2S1_Test.ino` (I2S1) | **PASS** | RMS responds to sound; 24-bit scaling noisy but usable |
-| F7 | MAX98357A amplifier | `Amp_Test.ino` | **PASS** | Tone works on I2S0; I2S1 silent |
-| F8 | ESP32-CAM UART link | `Cam_Test`, `Cam_UART_Test`, `CAM_Link_Test` | **PASS** | CAM JSON received by main board |
-| F9 | Wi-Fi + mocked voice reply | `WiFi_Test`, `VoiceMock_Test` | **PASS** | Mic I2S1 + amp I2S0 + mock reply + beeps |
-| F10 | Real AI reply via 9Router | `ChatGPT_Test.ino` | **PENDING** | Active phase; HTTP LAN test not confirmed |
-| F11 | Full integration + field test | none | **PENDING** | Not started |
-| F12 | Servo radar scanner | `Servo_Scan_Test.ino` | **UNVERIFIED** | Sketch exists; no pass record |
-| F13 | OLED serial name display | `OLED_Display_text.ino.ino` | **BLOCKED** | Blocked by F3 text problem |
-| F14 | Real face detection | CAM firmware not in repo | **PENDING** | CAM currently sends mock JSON only |
-| F15 | Speech-to-text + real TTS | none | **PENDING** | Current pipeline uses loudness trigger and beep only |
+| F3 | OLED SH1106 I2C (replaced SSD1306) | `Robot_Final.ino` (`Adafruit_SH110X` / `Adafruit_SH1106G`) | **UNVERIFIED** | Hardware swapped to **SH1106** (`0x3C`); `Robot_Final.ino` migrated from SSD1306 to `Adafruit_SH110X` — re-flash & confirm text |
+| F4 | HC-SR04 ultrasonic | `Ultrasonic_Test`, `Robot_Brain_Test`, `Robot_Final.ino` | **PASS** | Usable with 3–5 sample median filter in `Robot_Final.ino` |
+| F5 | L298N + 2 motors | `Motor_Test`, `Motor_Drive_Test`, `Robot_Final.ino` | **PARTIAL** | Off-ground drive verified; **on-ground floor test & tuning pending** |
+| F6 | INMP441 microphone | `Mic_I2S1_Test.ino`, `Robot_Voice_Test`, `Robot_Final.ino` | **PASS** | RMS wake trigger working on **I2S1** (dual idle/driving threshold) |
+| F7 | MAX98357A amplifier | `Amp_Test.ino`, `Robot_Voice_Test`, `Robot_Final.ino` | **PASS** | Confirmation/question/alert tones working on **I2S0** (I2S1 silent) |
+| F8 | ESP32-CAM UART link | `Cam_Test`, `Cam_UART_Test`, `CAM_Link_Test`, `Robot_Final.ino` | **PASS** | Non-blocking UART1 JSON parsed in `Robot_Final.ino` (`"face":true`) |
+| F9 | Wi-Fi + Web Voice UI | `WiFi_Test`, `Robot_Final.ino` | **PASS** | Built-in `http://<ESP32-IP>/` UI with D-pad, Auto/Scan/Ask, browser TTS, text/voice input |
+| F10 | Real AI reply (9Router + Gemini) | `ChatGPT_Test`, `Robot_Brain_Test`, `Robot_Final.ino` | **PASS** | 9Router LAN HTTP 200 confirmed + automatic Google Gemini HTTPS fallback in `Robot_Final.ino` |
+| F11 | Full integration (`Robot_Final.ino`) | `MainController/Robot_Final/Robot_Final.ino` | **PARTIAL** | Deployed to ESP32; pending SH1106 re-flash check and supervised floor run |
+| F12 | Servo obstacle scanner (`GPIO2`) | `Servo_Scan_Test`, `Robot_Brain_Test`, `Robot_Final.ino` | **PASS** | 30°–150° sweep verified in Phase 11a and integrated into auto path-finding |
+| F13 | OLED status & AI reply readout | `Robot_Final.ino` | **UNVERIFIED** | Needs re-flash confirmation on new **SH1106** panel |
+| F14 | Real face detection | CAM firmware not in repo | **PENDING** | CAM currently sends mock JSON only (`Cam_UART_Test.ino`) |
+| F15 | Voice command + spoken reply | `Robot_Final.ino` Web UI + mic wake | **PARTIAL** | Works via Web UI (phone keyboard dictation / Web Speech + browser TTS) + onboard RMS wake & chimes; no onboard ESP32 STT/TTS |
 
 ### Port mapping used by integration
 
@@ -122,40 +123,23 @@ Not in scope: real speech recognition, real TTS, cloud call.
 
 ## 3. TODO / remaining scope
 
-### P0 — Unblock partial features
+### P0 — Verify immediately after SH1106 swap & deployment
 
-- [ ] **OLED text**: confirm 128x32 vs 128x64, reset pin, contrast, `0x3C`/`0x3D`, orientation; try known-good SSD1306 library example.
-- [ ] **Ultrasonic stability**: recheck ECHO divider values and ground; test at fixed 20/50/100 cm; replace sensor if pulses remain random.
-- [ ] **Battery**: confirm pack is 1S or 2S; use 2S or boost for usable motor torque.
+- [ ] **Install `Adafruit SH110X`** in Arduino Library Manager and re-flash `MainController/Robot_Final/Robot_Final.ino`.
+- [ ] **SH1106 wiring & readout**: confirm `VCC`/`GND` pin order on the SH1106 module, verify `0x3C` init and crisp white-on-black 4-line status display.
+- [ ] **Battery / L298N `Vs`**: confirm motor supply is 2S (≥7 V) or boosted before floor driving (1S 3.7 V causes weak torque/stalling).
 
-### P1 — Real AI and usable voice loop
+### P1 — Supervised floor test & calibration
 
-- [ ] Confirm PC + ESP32 are on same LAN; 9Router running; firewall allows port `20128`.
-- [ ] Run `ChatGPT_Test`; require HTTP 200 and non-empty `[REPLY]`.
-- [ ] Add speech-to-text input (cloud STT or local command set).
-- [ ] Add real TTS audio playback through MAX98357A.
-- [ ] Replace fixed test prompt with recognized user text.
-- [ ] Add timeout/retry and safe failure output.
+- [ ] Run `Robot_Final.ino` wheels-off-ground first: verify motor left/right spin directions and servo `SERVO_LEFT` (150°) / `SERVO_RIGHT` (30°) orientation.
+- [ ] Test Web Voice UI (`http://<ESP32-IP>/`) from phone/PC: D-pad, text/dictation commands, browser TTS prompts, and AI fallback (`9Router` / Gemini).
+- [ ] Run supervised 5-minute floor test with master power switch within reach; tune `SPEED_FAST`, `SPEED_SLOW`, `SPEED_TURN`, `TURN_MS`, `UTURN_MS`, and `STOP_CM` if needed.
 
-### P1 — Sensors and motion
+### P2 — Future enhancements (optional)
 
-- [ ] Verify `Servo_Scan_Test` sweep 0–180° with stable distance CSV.
-- [ ] Add obstacle-stop threshold using ultrasonic.
-- [ ] Add manual drive test with wheels on ground; measure straight-line drift.
-- [ ] Add emergency stop / master switch check.
-
-### P2 — Camera and integration
-
-- [ ] Replace CAM mock with real camera + face detection JSON.
-- [ ] Define CAM command protocol (`STREAM_START`, `STREAM_STOP`, `PING`).
-- [ ] Build one integrated sketch with all peripherals, no pin conflicts.
-- [ ] Mirror all GPIOs into `GPIO_Assignments.md`.
-- [ ] Run 5-minute supervised field test with serial log.
-
-### P3 — Documentation cleanup
-
-- [ ] Reconcile `TODO.md` body checkboxes with the master checklist (Phases 5–9 are marked done only in the summary).
-- [ ] Record final pass/fail results in this file.
+- [ ] Replace CAM mock (`Cam_UART_Test.ino`) with real ESP32-CAM camera + face detection JSON.
+- [ ] Make turn/backup/scan maneuvers non-blocking so Web UI `STOP` interrupts mid-maneuver.
+- [ ] Optional onboard cloud STT/TTS playback through MAX98357A (currently handled via Web UI browser STT/TTS + onboard chimes).
 
 ---
 
@@ -339,46 +323,38 @@ Next action:
 | T-01 | Serial banner/echo | PASS |
 | T-02 | Power rails/ground | PASS |
 | T-03 | Motors off-ground | PASS |
-| T-04 | OLED I2C detect | PASS |
-| T-05 | OLED text | PARTIAL / FAIL |
-| T-06 | Ultrasonic raw pulse | PARTIAL |
-| T-07 | Ultrasonic stable distance | PARTIAL / FAIL |
-| T-08 | Servo radar | UNVERIFIED |
-| T-09 | Mic RMS | PASS |
-| T-10 | Amp tone | PASS |
-| T-11 | Wi-Fi | PASS |
+| T-04 | OLED I2C detect | PASS (`0x3C`) |
+| T-05 | OLED SH1106 text (`Robot_Final`) | UNVERIFIED (re-flash after SH1106 driver switch) |
+| T-06 | Ultrasonic raw pulse | PASS |
+| T-07 | Ultrasonic median distance | PASS (integrated in `Robot_Final`) |
+| T-08 | Servo scanner (`GPIO2`) | PASS (Phase 11a + integrated) |
+| T-09 | Mic RMS (I2S1) | PASS |
+| T-10 | Amp tone (I2S0) | PASS |
+| T-11 | Wi-Fi + Web UI | PASS |
 | T-12 | CAM upload | PASS |
 | T-13 | CAM UART JSON | PASS (mock events) |
 | T-14 | Mock voice pipeline | PASS |
-| T-15 | Real AI reply | PENDING |
-| T-16 | Voice → AI → speech | PENDING |
-| T-17 | Full integration | PENDING |
+| T-15 | Real AI reply (9Router + Gemini) | PASS |
+| T-16 | Voice → AI → Web TTS / chimes | PARTIAL (Web UI + mic wake working; onboard STT/TTS out of v1 scope) |
+| T-17 | Full integration / floor test | PENDING (deployed; awaiting SH1106 re-flash + floor test) |
 
 ---
 
 ## 7. Known blockers and risks
 
-1. **OLED text invisible** while pixels work — display config/geometry/contrast issue, not I2C wiring. Blocks F3 and F13.
-2. **Ultrasonic noisy** — blocks reliable obstacle avoidance and radar feature.
-3. **3.7 V pack** — weak motor supply; verify battery configuration before ground testing.
-4. **No real STT/TTS** — current “voice” flow only detects loudness and beeps; not a real conversation loop.
-5. **CAM face detection is mocked** — UART transport works, perception does not.
-6. **Real AI untested** — 9Router LAN endpoint, firewall, key, and model still need end-to-end confirmation.
-7. **Doc drift** — `TODO.md` summary marks Phases 5–9 done while body checkboxes remain unchecked.
+1. **SH1106 OLED swap** — `Robot_Final.ino` has been migrated from `Adafruit_SSD1306` to `Adafruit_SH110X`; install the library, verify SH1106 `VCC`/`GND` pin order, re-flash, and confirm text renders cleanly.
+2. **3.7 V pack risk** — if L298N `Vs` is still on a 1S 3.7 V cell instead of 2S (7.4 V) or boost, motors will be weak/stall on the floor due to L298N voltage drop.
+3. **Synchronous maneuvers / HTTP calls** — turns, scans, and AI requests block `loop()`, so Web UI `STOP` cannot interrupt mid-maneuver; keep the hardware master power switch accessible.
+4. **LAN HTTP browser mic restriction** — Chrome/Safari block `SpeechRecognition` over plain `http://`; use the phone keyboard mic dictation button inside the Web UI input box.
+5. **CAM face detection is mocked** — UART transport and `Robot_Final` parser work, but `Cam_UART_Test.ino` still emits mock JSON.
 
 ---
 
-## 8. Definition of done for the completed scope
+## 8. Definition of done for final v1 release
 
-The currently completed features count as done only when the following remain true:
-
-- [x] Upload works through esptool on COM3.
-- [x] Serial banner, heartbeat, and echo work.
-- [x] 5 V rail and common ground verified.
-- [x] Both motors respond forward/reverse off-ground.
-- [x] Mic RMS responds on I2S1.
-- [x] Amp tone plays on I2S0.
-- [x] Main receives newline JSON from CAM over UART1.
-- [x] Wi-Fi connects and mock voice reply beeps.
-
-Next gate: finish **T-05**, **T-07**, **T-15**, then build **T-16/T-17**.
+- [x] All subsystems integrated without pin conflicts in `MainController/Robot_Final/Robot_Final.ino`.
+- [x] Dual I2S verified (`Mic = I2S1`, `Amp = I2S0`).
+- [x] Wi-Fi Web Voice UI + 9Router primary + Google Gemini HTTPS fallback implemented.
+- [x] Docs and wiring diagram synced with Phase 12 + SH1106 + `GPIO2` servo.
+- [ ] `Robot_Final.ino` re-flashed with `Adafruit_SH110X` and SH1106 display verified.
+- [ ] Supervised 5-minute floor run passed (obstacle avoidance, turns, Web UI commands, safe stop).

@@ -12,19 +12,19 @@ as outputs.
 | L298N right | IN3 | 19 | OUT | direction |
 | L298N right | IN4 | 23 | OUT | direction |
 | L298N right | ENB | 5 | OUT/PWM | speed; not strapping |
-| OLED SSD1306 | SDA | 21 | I/O | hardware I2C0 default |
-| OLED SSD1306 | SCL | 22 | OUT | hardware I2C0 default |
+| OLED SH1106 | SDA | 21 | I/O | hardware I2C0 default (`0x3C`, 128×64, `Adafruit_SH110X`) |
+| OLED SH1106 | SCL | 22 | OUT | hardware I2C0 default (verify module VCC/GND pin order) |
 | HC-SR04 | TRIG | 13 | OUT | 3.3 V pulse |
 | HC-SR04 | ECHO | 35 | IN | input-only; 5 V via 2.2k/3.3k divider |
-| INMP441 (I2S0) | BCLK/SCK | 26 | OUT | bit clock |
-| INMP441 (I2S0) | LRC/WS | 25 | OUT | word select |
-| INMP441 (I2S0) | SD/DOUT | 34 | IN | input-only; mic data |
-| MAX98357A (I2S1) | BCLK | 27 | OUT | separate I2S peripheral |
-| MAX98357A (I2S1) | LRC | 32 | OUT | separate I2S peripheral |
-| MAX98357A (I2S1) | DIN | 33 | OUT | amp data |
+| INMP441 (I2S1) | BCLK/SCK | 26 | OUT | bit clock (integration uses I2S1) |
+| INMP441 (I2S1) | LRC/WS | 25 | OUT | word select |
+| INMP441 (I2S1) | SD/DOUT | 34 | IN | input-only; mic data |
+| MAX98357A (I2S0) | BCLK | 27 | OUT | separate I2S peripheral (works on I2S0; I2S1 silent) |
+| MAX98357A (I2S0) | LRC | 32 | OUT | separate I2S peripheral |
+| MAX98357A (I2S0) | DIN | 33 | OUT | amp data |
 | ESP32-CAM link | TX→CAM RX | 4 | OUT | UART1, 115200, 3.3 V TTL |
 | ESP32-CAM link | RX←CAM TX | 14 | IN | UART1, 115200, 3.3 V TTL |
-| Status LED (optional) | – | 2 | OUT | onboard LED; boot strapping, safe after boot |
+| Servo scanner | Signal | 2 | OUT/PWM | 50 Hz PWM for HC-SR04 pan; boot-strapping pin (replaces optional LED) |
 
 Unused / deliberately avoided: 0, 12, 15 (boot-strapping), 36, 39 (input only,
 reserved), 6–11 (flash).

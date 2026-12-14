@@ -3,7 +3,7 @@
  *  AI ROBOT - FINAL INTEGRATION  (Phase 12 - Auto Path + Voice)
  * ============================================================
  *  Modules (verified against Documentation/GPIO_Assignments.md):
- *    OLED SSD1306      SDA21  SCL22  (0x3C, 128x64)
+ *    OLED SH1106       SDA21  SCL22  (0x3C, 128x64, Adafruit_SH110X)
  *    HC-SR04           TRIG13 ECHO35 (via 2.2k/3.3k divider)
  *    Servo             GPIO2  (50 Hz PWM)
  *    L298N left        IN1 16, IN2 17, ENA 18
@@ -38,7 +38,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <Adafruit_GFX.h>
-#include <Adafruit_SSD1306.h>
+#include <Adafruit_SH110X.h>
 #include <ESP_I2S.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -103,7 +103,7 @@
 // ---------- hardware objects ----------
 I2SClass mic;
 I2SClass amp;
-Adafruit_SSD1306 display(SCREEN_W, SCREEN_H, &Wire, -1);
+Adafruit_SH1106G display(SCREEN_W, SCREEN_H, &Wire, -1);
 WebServer server(80);
 
 // ---------- state ----------
@@ -381,8 +381,7 @@ void moveForwardSafe(int durationMs) {
 void showScreen(const String &l1, const String &l2, const String &l3, const String &l4) {
   if (!oledOk) return;
   display.clearDisplay();
-  display.fillRect(0, 0, SCREEN_W, SCREEN_H, SSD1306_WHITE);
-  display.setTextColor(SSD1306_BLACK);
+  display.setTextColor(SH110X_WHITE);
   display.setTextSize(1);
   display.setCursor(3, 3);   display.print(l1);
   display.setCursor(3, 19);  display.print(l2);
@@ -1097,11 +1096,15 @@ void setup() {
   ledcAttach(SERVO_PIN, 50, 16);
   setAngle(SERVO_CENTER);
 
-  // OLED
+  // OLED (SH1106 128x64 I2C)
   Wire.begin(OLED_SDA, OLED_SCL);
-  oledOk = display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR);
-  if (oledOk) showScreen("AI ROBOT", "booting...", "", "");
-  else Serial.println(F("OLED init FAILED"));
+  oledOk = display.begin(OLED_ADDR, true);
+  if (oledOk) {
+    display.setContrast(255);
+    showScreen("AI ROBOT", "booting...", "", "");
+  } else {
+    Serial.println(F("OLED SH1106 init FAILED"));
+  }
 
   // CAM UART (RX14, TX4)
   Serial1.begin(115200, SERIAL_8N1, 14, 4);
