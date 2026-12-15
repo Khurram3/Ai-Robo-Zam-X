@@ -1,15 +1,16 @@
 /*
- * SH1106 OLED I2C standalone test (128x64).
+ * SH1106 OLED I2C test + Serial Monitor text display (128x64).
+ *
  * Wiring:
  *   VCC -> 3.3V or 5V (CHECK SH1106 silkscreen: VCC/GND order is often swapped vs SSD1306!)
  *   GND -> GND
  *   SDA -> GPIO21
  *   SCL -> GPIO22
  *
- * Expected:
- *   - 1 px border around all 4 edges (confirms no 2-px SH1106 column shift)
- *   - "SH1106 OK", detected I2C address (0x3C or 0x3D), and live uptime counter
- *   - Serial Monitor (115200 baud) prints I2C address and 1 s heartbeat
+ * Features:
+ *   - Auto-detects I2C address 0x3C or 0x3D
+ *   - Type ANY text in Serial Monitor (115200 baud) -> shows it on SH1106 & echoes on Serial
+ *   - Heartbeat prints OLED status (OK/NOT FOUND), I2C address, and current displayed text
  */
 #include <Arduino.h>
 #include <Wire.h>
@@ -26,6 +27,10 @@ Adafruit_SH1106G display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 uint8_t detectedAddr = 0;
 bool oledOk = false;
 
+String currentText = "SH1106 OK";
+String serialBuf = "";
+uint32_t lastCharMs = 0;
+
 uint8_t findOledAddress() {
   const uint8_t candidates[2] = {0x3C, 0x3D};
   for (uint8_t i = 0; i < 2; i++) {
@@ -38,32 +43,62 @@ uint8_t findOledAddress() {
 }
 
 void drawTestScreen(uint32_t secs) {
+  if (!oledOk) return;
+
   display.clearDisplay();
   display.drawRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, SH110X_WHITE);
-
   display.setTextColor(SH110X_WHITE);
-  display.setTextSize(2);
-  display.setCursor(10, 8);
-  display.print(F("SH1106 OK"));
 
+  // Pick largest text size (2 or 1) that fits the width
+  int16_t x1 = 0, y1 = 0;
+  uint16_t w = 0, h = 0;
+  int sz = 2;
+  display.setTextSize(sz);
+  display.getTextBounds(currentText.c_str(), 0, 0, &x1, &y1, &w, &h);
+  if (w > SCREEN_WIDTH - 10) {
+    sz = 1;
+    display.setTextSize(sz);
+    display.getTextBounds(currentText.c_str(), 0, 0, &x1, &y1, &w, &h);
+  }
+
+  int16_t cx = (SCREEN_WIDTH - (int16_t)w) / 2 - x1;
+  if (cx < 4) cx = 4;
+  display.setCursor(cx, (sz == 2) ? 10 : 14);
+  display.print(currentText);
+
+  // Bottom status lines
   display.setTextSize(1);
-  display.setCursor(10, 32);
-  display.print(F("I2C Addr: 0x"));
+  display.setCursor(8, 36);
+  display.print(F("Addr: 0x"));
   display.print(detectedAddr, HEX);
 
-  display.setCursor(10, 46);
-  display.print(F("Uptime: "));
+  display.setCursor(8, 49);
+  display.print(F("Up: "));
   display.print(secs);
-  display.print(F(" s"));
+  display.print(F("s  (Serial OK)"));
 
   display.display();
 }
 
+void applyText(String txt) {
+  txt.trim();
+  if (txt.length() == 0) return;
+  currentText = txt;
+  drawTestScreen(millis() / 1000);
+  Serial.print(F("[SH1106] Displayed text: \""));
+  Serial.print(currentText);
+  Serial.print(F("\"  (oled="));
+  Serial.print(oledOk ? F("OK") : F("FAIL/NOT_FOUND"));
+  Serial.println(')');
+  Serial.flush();
+}
+
 void setup() {
   Serial.begin(115200);
-  delay(400);
+  delay(1200);
   Serial.println();
   Serial.println(F("=== SH1106 OLED TEST ==="));
+  Serial.println(F("Type any text in Serial Monitor to display it on the OLED."));
   Serial.flush();
 
   Wire.begin(OLED_SDA, OLED_SCL);
@@ -89,21 +124,50 @@ void setup() {
 
   display.setContrast(255);
   drawTestScreen(0);
-  Serial.println(F("SH1106 init OK — border + text should be visible."));
+  Serial.print(F("SH1106 init OK -> showing: \""));
+  Serial.print(currentText);
+  Serial.println('"');
   Serial.flush();
 }
 
 void loop() {
+  // Read text typed in Serial Monitor (works with Enter OR "No line ending")
+  while (Serial.available()) {
+    char c = (char)Serial.read();
+    lastCharMs = millis();
+    if (c == '\n' || c == '\r') {
+      if (serialBuf.length() > 0) {
+        applyText(serialBuf);
+        serialBuf = "";
+      }
+    } else if (serialBuf.length() < 40) {
+      serialBuf += c;
+    }
+  }
+  if (serialBuf.length() > 0 && millis() - lastCharMs > 120) {
+    applyText(serialBuf);
+    serialBuf = "";
+  }
+
+  // Heartbeat every 2 s with full status + current displayed text
   static uint32_t last = 0;
-  if (millis() - last >= 1000) {
+  if (millis() - last >= 2000) {
     last = millis();
     uint32_t secs = millis() / 1000;
     if (oledOk) {
       drawTestScreen(secs);
+      Serial.print(F("[SH1106] oled=OK addr=0x"));
+      Serial.print(detectedAddr, HEX);
+      Serial.print(F(" text=\""));
+      Serial.print(currentText);
+      Serial.print(F("\" t="));
+      Serial.print(secs);
+      Serial.println('s');
+    } else {
+      Serial.print(F("[SH1106] oled=NOT_FOUND (check SDA=21 SCL=22 VCC/GND) t="));
+      Serial.print(secs);
+      Serial.println('s');
     }
-    Serial.print(F("[SH1106] alive t="));
-    Serial.print(secs);
-    Serial.println(F("s"));
     Serial.flush();
   }
 }
