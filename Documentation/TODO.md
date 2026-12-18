@@ -30,16 +30,16 @@ Upload/setup details: `Installation.md`. Phase 1 output: `Testing.md`.
 - [x] **Phase 7** – MAX98357A amplifier (I2S1) ← DONE (works on I2S0; I2S1 silent. Integration: amp **I2S0**, mic **I2S1**)
 - [x] **Phase 8** – ESP32-CAM UART link ← DONE (CAM JSON received on main: `[CAM] {"type":"face",...}`; real face detection still future work)
 - [x] **Phase 9** – Wi-Fi + mocked ChatGPT reply (offline) ← DONE (mic I2S1 + amp I2S0 + mock reply + beeps)
-- [x] **Phase 10** – Real AI API via `secrets.h` ← DONE (9Router LAN primary + Google Gemini HTTPS fallback)
+- [x] **Phase 10** - Cloud AI REMOVED by user decision: no 9Router/Gemini HTTP, no TLS; secrets.h = Wi-Fi only
 - [x] **Phase 11** – Modular integration tests ← DONE (11a brain + 11b voice + 11c off-ground drive sketch ready)
   - [x] 11a Brain test (`Robot_Brain_Test.ino`): OLED + HC-SR04 + servo + Wi-Fi/9Router ← DONE
   - [x] 11b Voice loop (`Robot_Voice_Test.ino`): mic I2S1 → AI → amp I2S0 ← DONE
   - [x] 11c Drive (`Motor_Drive_Test.ino`): L298N motors, wheels off ground ← READY / SUPERSEDED BY `Robot_Final`
 - [ ] **Phase 12** – Final integrated firmware (`MainController/Robot_Final/Robot_Final.ino`) ← DEPLOYED / FIELD VERIFICATION ACTIVE
-  - [x] Integrated sketch deployed to ESP32 (Auto path-finding + Web Voice UI + 9Router/Gemini AI + CAM UART)
+  - [x] Integrated sketch deployed (Auto path-finding + Web Voice UI + CAM UART; NO cloud AI)
   - [x] OLED `Robot_Final.ino` switched to raw I2C driver (0x3C, orientation `A1/C8`, MSB-first bit conversion) — compile OK, re-flash pending
-  - [x] AI primary 9Router `192.168.1.238:20128/v1` model `free-combo` → HTTP 200 verified; ESP32 boot prints `TCP=OPEN`
-  - [x] Google Gemini HTTPS fallback implemented in `askAI()` (`GOOGLE_BASE_URL` `/v1beta/openai`, model `gemini-flash-latest`) — **key has 402 depleted credits**, add credits/free-tier key to activate
+  - [x] Cloud AI network path removed; local commands only (flash 1088063 bytes / 83%)
+  - [x] Mic = loudness wake trigger only (I2S1, RMS thresholds 900000/2000000); speaker = tones/chimes only (I2S0, no TTS)
   - [x] HC-SR04 verified: TRIG13 / ECHO35 divider 2.2k+3.3k, 5-sample median, zones STOP<22 / SLOW<40 / CLEAR; 150 cm and 19 cm readings stable valid=5/5 (USB 5V power; 3.3V/unstable boost gave no echo)
   - [x] Web Voice UI (port 80) + serial/`/cmd` local words: `auto/stop/left/right/forward/back/scan/ask/mic` work
   - [x] CAM `{"face":true}` → `faceSeen` → OLED `Cam Y` only (not used in driving decisions)

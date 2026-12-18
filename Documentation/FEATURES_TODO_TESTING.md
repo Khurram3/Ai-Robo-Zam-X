@@ -2,7 +2,7 @@
 
 Status snapshot: **2026-12-14**  
 Board: classic **ESP32 DevKit V1** (`esp32:esp32:esp32`, ESP32 Dev Module, ESP32 Arduino Core 4.0.0)  
-Final integrated sketch: `MainController/Robot_Final/Robot_Final.ino` (Phase 12 — deployed to ESP32; updated for **SH1106** OLED)  
+Final integrated sketch: MainController/Robot_Final/Robot_Final.ino (raw I2C OLED driver; cloud AI removed)
 Serial Monitor: **115200 baud**  
 Sources of truth: `TODO.md`, `GPIO_Assignments.md`, `Wiring.md`, `Installation.md`, `Diagram/PHASE_WIRING_DIAGRAM.md`
 
@@ -32,12 +32,12 @@ Status legend:
 | F7 | MAX98357A amplifier | `Amp_Test.ino`, `Robot_Voice_Test`, `Robot_Final.ino` | **PASS** | Confirmation/question/alert tones working on **I2S0** (I2S1 silent) |
 | F8 | ESP32-CAM UART link | `Cam_Test`, `Cam_UART_Test`, `CAM_Link_Test`, `Robot_Final.ino` | **PASS** | Non-blocking UART1 JSON parsed in `Robot_Final.ino` (`"face":true`) |
 | F9 | Wi-Fi + Web Voice UI | `WiFi_Test`, `Robot_Final.ino` | **PASS** | Built-in `http://<ESP32-IP>/` UI with D-pad, Auto/Scan/Ask, browser TTS, text/voice input |
-| F10 | Real AI reply (9Router + Gemini) | `ChatGPT_Test`, `Robot_Brain_Test`, `Robot_Final.ino` | **PASS** | 9Router LAN HTTP 200 confirmed + automatic Google Gemini HTTPS fallback in `Robot_Final.ino` |
-| F11 | Full integration (`Robot_Final.ino`) | `MainController/Robot_Final/Robot_Final.ino` | **PARTIAL** | Deployed to ESP32; pending SH1106 re-flash check and supervised floor run |
+| F10 | Cloud AI | n/a | **REMOVED** | Removed by user decision - no 9Router/Gemini calls, no TLS; secrets.h Wi-Fi only |
+| F11 | Full integration (Robot_Final.ino) | MainController/Robot_Final/Robot_Final.ino | **PARTIAL** | Deployed; raw OLED driver in code; supervised floor run pending |
 | F12 | Servo obstacle scanner (`GPIO2`) | `Servo_Scan_Test`, `Robot_Brain_Test`, `Robot_Final.ino` | **PASS** | 30°–150° sweep verified in Phase 11a and integrated into auto path-finding |
-| F13 | OLED status & AI reply readout | `Robot_Final.ino` | **UNVERIFIED** | Needs re-flash confirmation on new **SH1106** panel |
+| F13 | OLED status + idle robot face | Robot_Final.ino | **PASS** | Raw I2C driver verified; command text line + blinking eyes at idle |
 | F14 | Real face detection | CAM firmware not in repo | **PENDING** | CAM currently sends mock JSON only (`Cam_UART_Test.ino`) |
-| F15 | Voice command + spoken reply | `Robot_Final.ino` Web UI + mic wake | **PARTIAL** | Works via Web UI (phone keyboard dictation / Web Speech + browser TTS) + onboard RMS wake & chimes; no onboard ESP32 STT/TTS |
+| F15 | Voice command + chime | Robot_Final.ino Web UI + mic wake | **PARTIAL** | Web UI local words + browser TTS; mic wakes on loudness, speaker plays tones; no onboard STT/TTS, no AI |
 
 ### Port mapping used by integration
 
