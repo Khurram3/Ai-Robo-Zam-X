@@ -23,7 +23,7 @@ Upload/setup details: `Installation.md`. Phase 1 output: `Testing.md`.
 - [x] **Phase 0** – Identify board + install tools *(done on this PC)*
 - [x] **Phase 1** – USB upload + serial echo *(banner + BEAT + echo confirmed)*
 - [x] **Phase 2** – Power tree + common ground, multimeter check
-- [x] **Phase 3** – OLED Display (I2C) ← DONE (originally SSD1306; **upgraded to SH1106** in `Robot_Final.ino` via `Adafruit_SH110X` — re-flash & confirm text)
+- [x] **Phase 3** – OLED Display (I2C) ← DONE (128x64 at 0x3C, SDA21/SCL22; **raw I2C driver verified** — GFXcanvas1 → page buffer, clear text; SH1106/SSD1306 library rejected)
 - [x] **Phase 4** – HC-SR04 ultrasonic (divider on ECHO) ← DONE (distances usable; 5-sample median in integration)
 - [x] **Phase 5** – L298N + motors, wheels off ground ← DONE (both wheels respond forward/reverse)
 - [x] **Phase 6** – INMP441 microphone (I2S0) ← DONE (RMS responds to sound; integration uses **I2S1**)
@@ -37,7 +37,15 @@ Upload/setup details: `Installation.md`. Phase 1 output: `Testing.md`.
   - [x] 11c Drive (`Motor_Drive_Test.ino`): L298N motors, wheels off ground ← READY / SUPERSEDED BY `Robot_Final`
 - [ ] **Phase 12** – Final integrated firmware (`MainController/Robot_Final/Robot_Final.ino`) ← DEPLOYED / FIELD VERIFICATION ACTIVE
   - [x] Integrated sketch deployed to ESP32 (Auto path-finding + Web Voice UI + 9Router/Gemini AI + CAM UART)
-  - [ ] Re-flash `Robot_Final.ino` with **SH1106** (`Adafruit_SH110X`) driver and confirm OLED display
+  - [x] OLED `Robot_Final.ino` switched to raw I2C driver (0x3C, orientation `A1/C8`, MSB-first bit conversion) — compile OK, re-flash pending
+  - [x] AI primary 9Router `192.168.1.238:20128/v1` model `free-combo` → HTTP 200 verified; ESP32 boot prints `TCP=OPEN`
+  - [x] Google Gemini HTTPS fallback implemented in `askAI()` (`GOOGLE_BASE_URL` `/v1beta/openai`, model `gemini-flash-latest`) — **key has 402 depleted credits**, add credits/free-tier key to activate
+  - [x] HC-SR04 verified: TRIG13 / ECHO35 divider 2.2k+3.3k, 5-sample median, zones STOP<22 / SLOW<40 / CLEAR; 150 cm and 19 cm readings stable valid=5/5 (USB 5V power; 3.3V/unstable boost gave no echo)
+  - [x] Web Voice UI (port 80) + serial/`/cmd` local words: `auto/stop/left/right/forward/back/scan/ask/mic` work
+  - [x] CAM `{"face":true}` → `faceSeen` → OLED `Cam Y` only (not used in driving decisions)
+  - [ ] Mic hears loudness only (wake trigger); no word recognition on ESP32 — use phone keyboard mic or add STT later
+  - [ ] MAX98357A plays tones only; replies spoken by browser `speechSynthesis`, not robot speaker (needs server TTS → PCM)
+  - [ ] Battery-only power: 1S 3.7 V → boost 5 V → `5V/VIN`; `POWERON_RESET` seen, boost/cap not verified yet
   - [ ] Confirm battery voltage on L298N `Vs` (2S / ≥7 V for usable floor torque)
   - [ ] Wheels-on-ground supervised 5-minute run + tune `SPEED_*`, `TURN_MS`, `STOP_CM`
 

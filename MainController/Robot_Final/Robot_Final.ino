@@ -1,9 +1,9 @@
-﻿/*
+/*
  * ============================================================
  *  AI ROBOT - FINAL INTEGRATION  (Phase 12 - Auto Path + Voice)
  * ============================================================
  *  Modules (verified against Documentation/GPIO_Assignments.md):
- *    OLED SH1106       SDA21  SCL22  (0x3C, 128x64, Adafruit_SH110X)
+ *    OLED                SDA21  SCL22  (0x3C, 128x64, raw I2C driver)
  *    HC-SR04           TRIG13 ECHO35 (via 2.2k/3.3k divider)
  *    Servo             GPIO2  (50 Hz PWM)
  *    L298N left        IN1 16, IN2 17, ENA 18
@@ -38,7 +38,6 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <Adafruit_GFX.h>
-#include <Adafruit_SH110X.h>
 #include <ESP_I2S.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -103,7 +102,7 @@
 // ---------- hardware objects ----------
 I2SClass mic;
 I2SClass amp;
-Adafruit_SH1106G display(SCREEN_W, SCREEN_H, &Wire, -1);
+GFXcanvas1 canvas(SCREEN_W, SCREEN_H);
 WebServer server(80);
 
 // ---------- state ----------
@@ -377,17 +376,61 @@ void moveForwardSafe(int durationMs) {
   stopMotors();
 }
 
-// ---------- display ----------
+// ---------- display: proven raw driver (see OLED_Raw_Text_Test) ----------
+void oledCmd(uint8_t c) {
+  Wire.beginTransmission(OLED_ADDR);
+  Wire.write((uint8_t)0x00);
+  Wire.write(c);
+  Wire.endTransmission();
+}
+
+void oledFlush() {
+  uint8_t *buf = canvas.getBuffer();
+  for (uint8_t p = 0; p < 8; p++) {
+    oledCmd(0xB0 + p);
+    oledCmd(0x00);
+    oledCmd(0x10);
+    Wire.beginTransmission(OLED_ADDR);
+    Wire.write((uint8_t)0x40);
+    for (int x = 0; x < SCREEN_W; x++) {
+      uint8_t col = 0;
+      for (uint8_t b = 0; b < 8; b++) {
+        int y = p * 8 + b;
+        if (buf[y * ((SCREEN_W + 7) / 8) + (x / 8)] & (0x80 >> (x & 7))) col |= (1 << b);
+      }
+      Wire.write(col);
+    }
+    Wire.endTransmission();
+  }
+}
+
+void oledInit() {
+  oledCmd(0xAE);
+  oledCmd(0xD5); oledCmd(0x80);
+  oledCmd(0xA8); oledCmd(0x3F);
+  oledCmd(0xD3); oledCmd(0x00);
+  oledCmd(0x40);
+  oledCmd(0x8D); oledCmd(0x14);
+  oledCmd(0x20); oledCmd(0x00);
+  oledCmd(0xDA); oledCmd(0x12);
+  oledCmd(0x81); oledCmd(0xFF);
+  oledCmd(0xA4); oledCmd(0xA6);
+  oledCmd(0xA1); oledCmd(0xC8);
+  oledCmd(0xAF);
+  canvas.fillScreen(0);
+  oledFlush();
+}
+
 void showScreen(const String &l1, const String &l2, const String &l3, const String &l4) {
   if (!oledOk) return;
-  display.clearDisplay();
-  display.setTextColor(SH110X_WHITE);
-  display.setTextSize(1);
-  display.setCursor(3, 3);   display.print(l1);
-  display.setCursor(3, 19);  display.print(l2);
-  display.setCursor(3, 35);  display.print(l3);
-  display.setCursor(3, 51);  display.print(l4);
-  display.display();
+  canvas.fillScreen(0);
+  canvas.setTextColor(1);
+  canvas.setTextSize(1);
+  canvas.setCursor(3, 3);   canvas.print(l1);
+  canvas.setCursor(3, 19);  canvas.print(l2);
+  canvas.setCursor(3, 35);  canvas.print(l3);
+  canvas.setCursor(3, 51);  canvas.print(l4);
+  oledFlush();
 }
 
 void updateOled() {
@@ -1096,14 +1139,15 @@ void setup() {
   ledcAttach(SERVO_PIN, 50, 16);
   setAngle(SERVO_CENTER);
 
-  // OLED (SH1106 128x64 I2C)
+  // OLED (128x64 raw I2C driver)
   Wire.begin(OLED_SDA, OLED_SCL);
-  oledOk = display.begin(OLED_ADDR, true);
+  Wire.beginTransmission(OLED_ADDR);
+  oledOk = (Wire.endTransmission() == 0);
   if (oledOk) {
-    display.setContrast(255);
+    oledInit();
     showScreen("AI ROBOT", "booting...", "", "");
   } else {
-    Serial.println(F("OLED SH1106 init FAILED"));
+    Serial.println(F("OLED NOT FOUND at 0x3C"));
   }
 
   // CAM UART (RX14, TX4)
