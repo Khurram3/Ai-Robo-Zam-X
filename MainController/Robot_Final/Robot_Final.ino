@@ -11,7 +11,7 @@
  *    INMP441 mic       SCK26, WS25, SD34   (I2S1)
  *    MAX98357A amp     BCLK27, LRC32, DIN33 (I2S0)
  *    ESP32-CAM UART    RX14 <- CAM GPIO14, TX4 -> CAM GPIO13
- *    AI + Web Voice    Wi-Fi + Built-in Web UI + 9Router (secrets.h)
+ *    Web Voice          Wi-Fi + Built-in Web UI (secrets.h)
  *
  *  How it works:
  *    1. Autonomous Path-Finding (Auto Mode):
@@ -27,7 +27,7 @@
  *         robot stops, chimes, and asks "Which way? Left or Right?"
  *       - Open http://<ESP32-IP>/ on your phone or PC to hear the robot
  *         ask you and speak/send commands: left, right, forward, back,
- *         stop, auto, scan (or natural sentences handled by 9Router AI).
+ *         stop, auto, scan (local commands only).
  *    3. Serial Monitor (115200 baud) accepts words OR single letters:
  *       a/auto, s/stop, l/left, r/right, f/forward, b/back, w/scan, v/ask
  *
@@ -40,9 +40,7 @@
 #include <Adafruit_GFX.h>
 #include <ESP_I2S.h>
 #include <WiFi.h>
-#include <WiFiClientSecure.h>
 #include <WebServer.h>
-#include <HTTPClient.h>
 #include "secrets.h"
 
 // ---------- pins ----------
@@ -121,7 +119,11 @@ int lastAngle = SERVO_CENTER;
 String lastReply = "ready";
 String lastPrompt = "";
 String lastCam = "";
+String lastCmdText = "";
 uint32_t promptSeq = 0;
+uint32_t lastCmdMs = 0;
+uint32_t lastActivityMs = 0;
+uint32_t lastFaceMs = 0;
 
 uint32_t lastTrigger = 0;
 uint32_t lastBeepMs = 0;
@@ -147,7 +149,12 @@ String jsonEscape(const String &s) {
   return out;
 }
 
+void markActivity() {
+  lastActivityMs = millis();
+}
+
 void setRobotMessage(const String &oledText, const String &spokenText) {
+  markActivity();
   lastReply = oledText;
   if (spokenText.length() > 0) {
     lastPrompt = spokenText;
@@ -421,6 +428,37 @@ void oledInit() {
   oledFlush();
 }
 
+// Idle robot face with blinking eyes (canvas coordinates: x horizontal, y vertical).
+void drawIdleFace(uint32_t ms) {
+  if (!oledOk) return;
+  canvas.fillScreen(0);
+  canvas.setTextColor(1);
+
+  // Rounded-ish head outline
+  canvas.drawRoundRect(18, 3, 92, 58, 8, 1);
+
+  bool blink = (ms % 3400) < 170;
+  if (blink) {
+    canvas.drawFastHLine(40, 26, 16, 1);
+    canvas.drawFastHLine(72, 26, 16, 1);
+  } else {
+    canvas.fillRect(40, 18, 16, 18, 1);
+    canvas.fillRect(72, 18, 16, 18, 1);
+    canvas.fillRect(44, 20, 5, 6, 0);   // glints
+    canvas.fillRect(76, 20, 5, 6, 0);
+  }
+
+  // Smile
+  canvas.drawFastHLine(50, 47, 28, 1);
+  canvas.drawPixel(49, 46, 1);
+  canvas.drawPixel(79, 46, 1);
+
+  canvas.setTextSize(1);
+  canvas.setCursor(40, 54);
+  canvas.print(F("IDLE"));
+  oledFlush();
+}
+
 void showScreen(const String &l1, const String &l2, const String &l3, const String &l4) {
   if (!oledOk) return;
   canvas.fillScreen(0);
@@ -445,149 +483,10 @@ void updateOled() {
   }
   l3 += String(" Cam ") + (faceSeen ? "Y" : "-");
   String l4 = lastReply.substring(0, 21);
+  if (lastCmdText.length() > 0 && millis() - lastCmdMs < 7000) {
+    l4 = String("> ") + lastCmdText.substring(0, 19);
+  }
   showScreen(l1, l2, l3, l4);
-}
-
-// ---------- AI (9Router) ----------
-// Split AI_BASE_URL into host/port so we can probe the port before POSTing.
-void aiHostPort(String &host, uint16_t &port) {
-  String u = String(AI_BASE_URL);
-  u.replace("http://", "");
-  u.replace("https://", "");
-  int slash = u.indexOf('/');
-  if (slash >= 0) u = u.substring(0, slash);
-  port = 80;
-  int colon = u.lastIndexOf(':');
-  if (colon > 0) {
-    port = (uint16_t)u.substring(colon + 1).toInt();
-    u = u.substring(0, colon);
-  }
-  host = u;
-}
-
-void probeAI() {
-  String host;
-  uint16_t port;
-  aiHostPort(host, port);
-  WiFiClient c;
-  bool ok = c.connect(host.c_str(), port, 4000);
-  Serial.print(F("[NET] "));
-  Serial.print(host);
-  Serial.print(':');
-  Serial.print(port);
-  Serial.print(F(" TCP="));
-  Serial.println(ok ? F("OPEN") : F("REFUSED (9Router not bound to LAN / firewall)"));
-  Serial.flush();
-  c.stop();
-}
-
-String extractContent(const String &body) {
-  int k = body.indexOf("\"content\"");
-  if (k < 0) return "";
-  int colon = body.indexOf(':', k);
-  int q = body.indexOf('"', colon);
-  if (q < 0) return "";
-  String out;
-  for (int i = q + 1; i < (int)body.length(); i++) {
-    char c = body[i];
-    if (c == '\\' && i + 1 < (int)body.length()) {
-      char n = body[++i];
-      if (n == 'n') out += ' ';
-      else if (n == '"') out += '"';
-      else if (n == '\\') out += '\\';
-      else out += n;
-    } else if (c == '"') {
-      break;
-    } else {
-      out += c;
-    }
-  }
-  return out;
-}
-
-// One OpenAI-compatible POST. tls=true for Google (https).
-// Returns reply text, or "" on failure.
-String postChat(const char *label, const String &url, const String &key,
-                const String &model, const String &prompt, bool tls) {
-  String safe = prompt;
-  safe.replace("\"", "'");
-  safe.replace("\n", " ");
-
-  String payload = String("{\"model\":\"") + model +
-                   "\",\"messages\":[{\"role\":\"user\",\"content\":\"" + safe +
-                   "\"}],\"max_tokens\":200}";
-
-  for (int attempt = 1; attempt <= 2; attempt++) {
-    if (WiFi.status() != WL_CONNECTED) {
-      Serial.println(F("[NET] WiFi lost, reconnecting..."));
-      WiFi.reconnect();
-      uint32_t t0 = millis();
-      while (WiFi.status() != WL_CONNECTED && millis() - t0 < 5000) delay(200);
-      if (WiFi.status() != WL_CONNECTED) continue;
-    }
-
-    HTTPClient http;
-    WiFiClient plain;
-    WiFiClientSecure secure;
-    WiFiClient *client = &plain;
-    if (tls) {
-      secure.setInsecure();  // no cert pinning: robot only, no secrets in prompt
-      client = &secure;
-    }
-    if (!http.begin(*client, url)) return "";
-
-    http.setReuse(false);
-    http.addHeader("Content-Type", "application/json");
-    http.addHeader("Authorization", String("Bearer ") + key);
-    http.setTimeout(tls ? 20000 : 12000);
-    http.setConnectTimeout(tls ? 10000 : 5000);
-
-    int code = http.POST(payload);
-    String body = http.getString();
-    http.end();
-    plain.stop();
-    if (tls) secure.stop();
-
-    if (code == 200) {
-      String reply = extractContent(body);
-      if (reply.length() > 0) {
-        Serial.print(F("[AI] via "));
-        Serial.println(label);
-        Serial.flush();
-        return reply;
-      }
-    } else {
-      Serial.print(F("[NET] "));
-      Serial.print(label);
-      Serial.print(F(" try "));
-      Serial.print(attempt);
-      Serial.print(F(" code="));
-      Serial.print(code);
-      Serial.print(F(" body="));
-      Serial.println(body.substring(0, 120));
-      Serial.flush();
-    }
-    delay(300);
-  }
-  return "";
-}
-
-String askAI(const String &prompt) {
-  // 1. Primary: local 9Router gateway
-  String reply = postChat("9Router", String(AI_BASE_URL) + "/chat/completions",
-                          AI_API_KEY, AI_MODEL, prompt, false);
-  if (reply.length() > 0) return reply;
-
-#ifdef GOOGLE_API_KEY
-  // 2. Fallback: Google Gemini direct (OpenAI-compatible endpoint)
-  if (strlen(GOOGLE_API_KEY) > 0) {
-    Serial.println(F("[AI] 9Router failed -> Google fallback"));
-    Serial.flush();
-    reply = postChat("Google", String(GOOGLE_BASE_URL) + "/chat/completions",
-                     GOOGLE_API_KEY, GOOGLE_MODEL, prompt, true);
-  }
-#endif
-  return reply;
 }
 
 // ---------- voice & ask-me flow ----------
@@ -613,6 +512,9 @@ void executeVoiceCommand(const String &rawText) {
   String cmd = rawText;
   cmd.trim();
   if (cmd.length() == 0) return;
+  lastCmdText = cmd;
+  lastCmdMs = millis();
+  markActivity();
 
   String low = cmd;
   low.toLowerCase();
@@ -624,7 +526,7 @@ void executeVoiceCommand(const String &rawText) {
   Serial.println(cmd);
   Serial.flush();
 
-  // 1. Instant local voice commands (work even if 9Router is offline)
+  // Local commands (fully offline)
   if (low == "s" || low.indexOf("stop") >= 0 || low.indexOf("halt") >= 0 || low.indexOf("wait") >= 0) {
     autoMode = false;
     stopMotors();
@@ -741,85 +643,11 @@ void executeVoiceCommand(const String &rawText) {
     return;
   }
 
-  // 2. Natural-language AI fallback via 9Router
+  // Unknown text: local answer only (no cloud AI).
   stopMotors();
-  showScreen("AI ROBOT  THINK", String("IP ") + WiFi.localIP().toString(), "asking AI...", cmd.substring(0, 21));
-
-  String ctx = String("You are a friendly 2-wheel ESP32 robot car. Front distance: ");
-  ctx += (lastCm < 0) ? "open" : (String(lastCm, 0) + " cm");
-  ctx += ". User said: '";
-  ctx += cmd;
-  ctx += "'. Start your reply with ONE tag: [LEFT], [RIGHT], [FORWARD], [BACK], [STOP], [AUTO], or [NONE], "
-         "then a short reply (max 10 words).";
-
-  String reply = askAI(ctx);
-  if (reply.length() == 0) {
-    setRobotMessage("Say L/R/F/B/Stop", "I did not understand. Please say left, right, forward, back, stop, or auto.");
-    questionTone();
-    updateOled();
-    return;
-  }
-
-  Serial.print(F("[AI] "));
-  Serial.println(reply);
-  Serial.flush();
-
-  String clean = reply;
-  if (reply.indexOf("[LEFT]") >= 0) {
-    clean.replace("[LEFT]", "");
-    clean.trim();
-    autoMode = false;
-    setRobotMessage(clean, clean);
-    updateOled();
-    confirmTone();
-    turnLeft(TURN_MS);
-  } else if (reply.indexOf("[RIGHT]") >= 0) {
-    clean.replace("[RIGHT]", "");
-    clean.trim();
-    autoMode = false;
-    setRobotMessage(clean, clean);
-    updateOled();
-    confirmTone();
-    turnRight(TURN_MS);
-  } else if (reply.indexOf("[FORWARD]") >= 0) {
-    clean.replace("[FORWARD]", "");
-    clean.trim();
-    autoMode = false;
-    setRobotMessage(clean, clean);
-    updateOled();
-    confirmTone();
-    moveForwardSafe(STEP_FWD_MS);
-  } else if (reply.indexOf("[BACK]") >= 0) {
-    clean.replace("[BACK]", "");
-    clean.trim();
-    autoMode = false;
-    setRobotMessage(clean, clean);
-    updateOled();
-    confirmTone();
-    backUp(600);
-  } else if (reply.indexOf("[AUTO]") >= 0) {
-    clean.replace("[AUTO]", "");
-    clean.trim();
-    autoMode = true;
-    setAngle(SERVO_CENTER);
-    setRobotMessage(clean, clean);
-    updateOled();
-    confirmTone();
-  } else if (reply.indexOf("[STOP]") >= 0) {
-    clean.replace("[STOP]", "");
-    clean.trim();
-    autoMode = false;
-    stopMotors();
-    setRobotMessage(clean, clean);
-    updateOled();
-    confirmTone();
-  } else {
-    clean.replace("[NONE]", "");
-    clean.trim();
-    setRobotMessage(clean, clean);
-    updateOled();
-    confirmTone();
-  }
+  setRobotMessage("Say L/R/F/B/Stop", "I did not understand. Say left, right, forward, back, stop, or auto.");
+  questionTone();
+  updateOled();
 }
 
 // ---------- autonomous path-finding ----------
@@ -1184,7 +1012,6 @@ void setup() {
   if (WiFi.status() == WL_CONNECTED) {
     Serial.print(F("WiFi OK -> Open Web Voice UI: http://"));
     Serial.println(WiFi.localIP());
-    probeAI();
     setupWebServer();
   } else {
     Serial.println(F("WiFi FAILED (offline auto-drive & serial still work)"));
@@ -1232,8 +1059,15 @@ void loop() {
     autoDriveStep();
   }
 
-  // Periodic distance + OLED refresh
-  if (millis() - lastOled > 1200) {
+  // Idle face animation, otherwise periodic status + command text
+  bool idleNow = !autoMode && !awaitingCmd && !motorsRunning &&
+                 millis() - lastActivityMs > 6000;
+  if (idleNow) {
+    if (millis() - lastFaceMs > 120) {
+      lastFaceMs = millis();
+      drawIdleFace(millis());
+    }
+  } else if (millis() - lastOled > 1200) {
     lastOled = millis();
     if (!autoMode) {
       lastCm = readDistanceCm(2);
